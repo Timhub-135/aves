@@ -22,7 +22,13 @@ class AiService {
     _engineReady = true;
   }
 
-  /// Installs the catalog model (2.59 GB) if no model is active yet.
+  static const _modelUrl =
+      'https://hf-mirror.com/litert-community/gemma-4-E2B-it-litert-lm/resolve/'
+      'b3ca0d2f076785a8f4b2219ddbd2bdb99954eae1/gemma-4-E2B-it.litertlm';
+  static const _modelFilename = 'gemma-4-E2B-it.litertlm';
+  static const _modelSize = 2588147712;
+
+  /// Installs Gemma 4 E2B (2.59 GB) from hf-mirror if no model is active yet.
   Future<void> ensureModel({void Function(int progress)? onProgress}) async {
     await _ensureEngine();
     if (_model != null) return;
@@ -32,7 +38,15 @@ class AiService {
     } catch (_) {
       // No active model yet (or it was closed): install it.
     }
-    await FlutterEdgeAi.installModelFromCatalog(LiteRtLmModels.gemma4E2bIt.generic)
+    await FlutterEdgeAi.installModel(
+      modelType: ModelType.gemma4,
+      fileType: ModelFileType.litertlm,
+    )
+        .fromNetwork(
+          _modelUrl,
+          filename: _modelFilename,
+          expectedSize: _modelSize,
+        )
         .withProgress((progress) => onProgress?.call(progress))
         .install();
     _model = await _openModel();
