@@ -126,10 +126,8 @@ class _AppDrawerState extends State<AppDrawer> with WidgetsBindingObserver {
         const Divider(),
         binTile(context),
       ],
-      if (!kReleaseMode) ...[
-        const Divider(),
-        debugTile,
-      ],
+      const Divider(),
+      debugTile,
     ];
 
     return Drawer(

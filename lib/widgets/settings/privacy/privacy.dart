@@ -14,6 +14,7 @@ import 'package:aves/widgets/dialogs/aves_dialog.dart';
 import 'package:aves/widgets/settings/common/tile_leading.dart';
 import 'package:aves/widgets/settings/common/tiles/sub_page.dart';
 import 'package:aves/widgets/settings/common/tiles/switch_list.dart';
+import 'package:aves/widgets/debug/ai_debug_page.dart';
 import 'package:aves/widgets/settings/privacy/access_grants_page.dart';
 import 'package:aves/widgets/settings/privacy/hidden_items_page.dart';
 import 'package:aves/widgets/settings/privacy/permissions/permissions_tile.dart';
@@ -43,6 +44,7 @@ class PrivacySection extends SettingsSection {
       if (!settings.useTvLayout) SettingsTilePrivacyStorageAccess(),
       if (!settings.useTvLayout) SettingsTilePrivacyEnableBin(),
       SettingsTilePrivacySaveSearchHistory(),
+      SettingsTileAiTags(),
       if (!settings.useTvLayout) SettingsTilePrivacyAutoExportSettings(),
     ];
   }
@@ -179,4 +181,23 @@ class SettingsTilePrivacyStorageAccess extends SettingsTile {
     routeName: StorageAccessPage.routeName,
     builder: (context) => const StorageAccessPage(),
   );
+}
+
+
+class SettingsTileAiTags extends SettingsTile {
+  @override
+  List<String> get settingKeys => const [];
+
+  @override
+  String title(BuildContext context) => 'AI 标签（实验）';
+
+  @override
+  Widget build(BuildContext context) => ListTile(
+        leading: const Icon(AIcons.tag),
+        title: Text(title(context)),
+        subtitle: const Text('Gemma 4 E2B · 本地识别'),
+        onTap: () => Navigator.of(context).push(
+          MaterialPageRoute<void>(builder: (_) => const AiDebugPage()),
+        ),
+      );
 }
