@@ -374,9 +374,33 @@ class AvesEntry with AvesEntryBase {
   bool get hasFineAddress => _addressDetails?.place?.isNotEmpty == true || (_addressDetails?.countryName?.length ?? 0) > 3;
 
   Set<String>? _tags;
+  Set<String> _aiTags = <String>{};
+  Set<String> _addedTags = <String>{};
+  Set<String> _removedTags = <String>{};
+
+  Set<String> get aiTags => _aiTags;
+
+  void setAiTags(Set<String> tags) {
+    _aiTags = Set.unmodifiable(tags);
+    _tags = null;
+    metadataChangeNotifier.notify();
+  }
+
+  void setTagOverrides({required Set<String> add, required Set<String> remove}) {
+    _addedTags = Set.unmodifiable(add);
+    _removedTags = Set.unmodifiable(remove);
+    _tags = null;
+    metadataChangeNotifier.notify();
+  }
 
   Set<String> get tags {
-    _tags ??= _catalogMetadata?.xmpSubjects?.split(';').where((tag) => tag.isNotEmpty).toSet() ?? {};
+    _tags ??= () {
+      final base = _catalogMetadata?.xmpSubjects?.split(';').where((tag) => tag.isNotEmpty).toSet() ?? <String>{};
+      final removed = _removedTags.difference(_addedTags);
+      final merged = <String>{...base, ..._aiTags, ..._addedTags};
+      merged.removeAll(removed);
+      return merged;
+    }();
     return _tags!;
   }
 

@@ -1,3 +1,4 @@
+import 'package:aves/ai/ai_label.dart';
 import 'package:aves/model/covers.dart';
 import 'package:aves/model/dynamic_albums.dart';
 import 'package:aves/model/entry/entry.dart';
@@ -59,6 +60,22 @@ abstract class LocalMediaDb {
   Future<void> saveCatalogMetadata(Set<CatalogMetadata> metadataEntries);
 
   Future<void> updateCatalogMetadata(int id, CatalogMetadata? metadata);
+
+  // AI labels
+
+  Future<Map<int, AiLabel>> loadAiLabels();
+
+  Future<void> saveAiLabel(AiLabel label);
+
+  Future<void> deleteAiLabels(Set<int> ids);
+
+  // tag overrides
+
+  Future<Map<int, TagOverrides>> loadTagOverrides();
+
+  Future<TagOverrides> loadTagOverridesById(int id);
+
+  Future<void> applyTagEdits(int id, {required Set<String> add, required Set<String> remove});
 
   // address
 

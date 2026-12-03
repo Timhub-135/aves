@@ -1,0 +1,93 @@
+name: Build Aves libre APK
+
+on:
+  push:
+    branches:
+      - ai-tags-mvp
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: 'debug (no keystore) or release (signed with AVES_* secrets)'
+        type: choice
+        default: debug
+        options: [debug, release]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Install Android NDK
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null || true
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;28.2.13676358" >/dev/null
+
+      - name: Bootstrap Flutter via wrapper
+        run: |
+          ./flutterw --version
+          ./flutterw doctor -v
+
+      - name: Prepare libre flavor
+        run: |
+          cp flavors/pubspec_libre.yaml pubspec.yaml
+          ./flutterw pub get
+
+      - name: Decode keystore (release only)
+        if: inputs.mode == 'release'
+        env:
+          KEYSTORE_B64: ${{ secrets.AVES_KEYSTORE_B64 }}
+        run: |
+          test -n "$KEYSTORE_B64"
+          echo "$KEYSTORE_B64" | base64 -d > "$GITHUB_WORKSPACE/key.p12"
+          echo "AVES_STORE_FILE=$GITHUB_WORKSPACE/key.p12" >> "$GITHUB_ENV"
+
+      - name: Build APK
+        env:
+          AVES_STORE_PASSWORD: ${{ secrets.AVES_STORE_PASSWORD }}
+          AVES_KEY_ALIAS: ${{ secrets.AVES_KEY_ALIAS }}
+          AVES_KEY_PASSWORD: ${{ secrets.AVES_KEY_PASSWORD }}
+          AVES_GOOGLE_API_KEY: NONE
+          RUN_NUMBER: ${{ github.run_number }}
+        run: |
+          if [ "${{ inputs.mode }}" = "release" ]; then
+            EXTRA="--release"
+            test -n "$AVES_STORE_PASSWORD"
+            test -n "$AVES_KEY_ALIAS"
+            test -n "$AVES_KEY_PASSWORD"
+          else
+            EXTRA="--debug"
+          fi
+          VERSION_CODE=$((1000 + RUN_NUMBER))
+          ./flutterw gen-l10n
+          ./flutterw build apk -t lib/main_libre.dart --flavor libre "$EXTRA" \
+            --build-number "$VERSION_CODE" --target-platform android-arm64
+
+      - name: Collect arm64 APK
+        run: |
+          mkdir -p outputs
+          find build/app/outputs/apk/libre -name '*.apk' -exec cp {} outputs/ \;
+          ls -lh outputs
+
+      - name: Verify APK signature
+        run: |
+          APK=$(find outputs -name '*.apk' | head -n1)
+          BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -n1)
+          "$BT/apksigner" verify --print-certs "$APK" | tee outputs/apk-signature.txt
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: aves-libre-apk
+          path: outputs/*
+          if-no-files-found: error

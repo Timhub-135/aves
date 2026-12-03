@@ -27,6 +27,21 @@ mixin TagMixin on SourceBase {
   Future<void> loadCatalogMetadata({Set<int>? ids}) async {
     final saved = await (ids != null ? localMediaDb.loadCatalogMetadataById(ids) : localMediaDb.loadCatalogMetadata());
     saved.forEach((metadata) => getEntryById(metadata.id)?.catalogMetadata = metadata);
+
+    final aiLabels = await localMediaDb.loadAiLabels();
+    final overrides = await localMediaDb.loadTagOverrides();
+    final idsToApply = ids ?? <int>{...saved.map((metadata) => metadata.id), ...aiLabels.keys, ...overrides.keys};
+    for (final id in idsToApply) {
+      final entry = getEntryById(id);
+      if (entry == null) continue;
+      entry.setAiTags(aiLabels[id]?.tags ?? const <String>{});
+      final override = overrides[id];
+      entry.setTagOverrides(
+        add: override?.add ?? const <String>{},
+        remove: override?.remove ?? const <String>{},
+      );
+    }
+
     invalidateEntries();
     onCatalogMetadataChanged();
   }

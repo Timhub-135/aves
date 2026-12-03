@@ -12,6 +12,8 @@ class SqfliteLocalMediaDbSchema {
   static const trashTable = 'trash';
   static const videoPlaybackTable = 'videoPlayback';
   static const debugTable = 'debug';
+  static const aiLabelTable = 'aiLabel';
+  static const tagOverrideTable = 'tagOverride';
 
   static const allTables = [
     entryTable,
@@ -25,6 +27,8 @@ class SqfliteLocalMediaDbSchema {
     trashTable,
     videoPlaybackTable,
     debugTable,
+    aiLabelTable,
+    tagOverrideTable,
   ];
 
   static Future<void> createLatestVersion(Database db) async {
@@ -138,6 +142,33 @@ class SqfliteLocalMediaDbSchema {
           'CREATE TABLE $debugTable('
           'id INTEGER PRIMARY KEY AUTOINCREMENT'
           ', message TEXT'
+          ')',
+        );
+      case aiLabelTable:
+        return db.execute(
+          'CREATE TABLE $aiLabelTable('
+          'entryId INTEGER PRIMARY KEY'
+          ', state INTEGER NOT NULL DEFAULT 2'
+          ', primaryId TEXT'
+          ', tags TEXT'
+          ', confidence REAL'
+          ', model TEXT'
+          ', modelVersion TEXT'
+          ', promptVersion INTEGER'
+          ', signature TEXT'
+          ', attempts INTEGER NOT NULL DEFAULT 0'
+          ', lastError TEXT'
+          ', updatedAt INTEGER NOT NULL'
+          ')',
+        );
+      case tagOverrideTable:
+        return db.execute(
+          'CREATE TABLE $tagOverrideTable('
+          'entryId INTEGER NOT NULL'
+          ', tag TEXT NOT NULL'
+          ', op INTEGER NOT NULL'
+          ', updatedAt INTEGER NOT NULL'
+          ', PRIMARY KEY(entryId, tag)'
           ')',
         );
       default:

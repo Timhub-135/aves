@@ -156,7 +156,7 @@ extension ExtraAvesEntryProps on AvesEntry {
 
   bool get canEditRating => canEdit && isXmpEditionSupported;
 
-  bool get canEditTags => canEdit && isXmpEditionSupported;
+  bool get canEditTags => canEdit;
 
   bool get canRotate => canEdit && (isExifEditionSupported || mimeType == MimeTypes.mp4);
 

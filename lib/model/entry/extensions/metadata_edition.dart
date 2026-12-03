@@ -254,33 +254,17 @@ extension ExtraAvesEntryMetadataEdition on AvesEntry {
     return dataTypes;
   }
 
-  // write:
-  // - IPTC / keywords, if IPTC exists
-  // - XMP / dc:subject
+  // Tags are stored in the local DB only; photo files are never modified.
   Future<Set<EntryDataType>> editTags(Set<String> tags) async {
-    final c2paActions = await _toEntryC2paActions([C2paActions.editedMetadata, AvesC2paActions.tags]);
-    final dataTypes = <EntryDataType>{};
-    final metadata = <MetadataType, dynamic>{};
-
-    if (isIptcEditionSupported) {
-      final iptc = await metadataFetchService.getIptc(this);
-      if (iptc != null) {
-        editIptcValues(iptc, IPTC.applicationRecord, IPTC.keywordsTag, tags);
-        metadata[MetadataType.iptc] = iptc;
-      }
-    }
-
-    if (isXmpEditionSupported) {
-      metadata[MetadataType.xmp] = await _editXmp((descriptions) {
-        return editTagsXmp(descriptions, tags);
-      });
-    }
-
-    final newFields = await metadataEditService.editMetadata(this, c2paActions, metadata);
-    if (newFields.isNotEmpty) {
-      dataTypes.add(EntryDataType.catalog);
-    }
-    return dataTypes;
+    final oldTags = this.tags;
+    await localMediaDb.applyTagEdits(
+      id,
+      add: tags.difference(oldTags),
+      remove: oldTags.difference(tags),
+    );
+    final overrides = await localMediaDb.loadTagOverridesById(id);
+    setTagOverrides(add: overrides.add, remove: overrides.remove);
+    return {EntryDataType.catalog};
   }
 
   // write:

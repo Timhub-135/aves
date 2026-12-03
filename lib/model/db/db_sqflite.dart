@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:aves/ai/ai_label.dart';
 import 'package:aves/model/covers.dart';
 import 'package:aves/model/db/db.dart';
 import 'package:aves/model/db/db_sqflite_schema.dart';
@@ -35,6 +36,8 @@ class SqfliteLocalMediaDb implements LocalMediaDb {
   static const trashTable = SqfliteLocalMediaDbSchema.trashTable;
   static const videoPlaybackTable = SqfliteLocalMediaDbSchema.videoPlaybackTable;
   static const debugTable = SqfliteLocalMediaDbSchema.debugTable;
+  static const aiLabelTable = SqfliteLocalMediaDbSchema.aiLabelTable;
+  static const tagOverrideTable = SqfliteLocalMediaDbSchema.tagOverrideTable;
 
   static const _entryInsertSliceMaxCount = 10000; // number of entries
   static const _queryCursorBufferSize = 1000; // number of rows
@@ -49,7 +52,7 @@ class SqfliteLocalMediaDb implements LocalMediaDb {
       await path,
       onCreate: (db, version) => SqfliteLocalMediaDbSchema.createLatestVersion(db),
       onUpgrade: LocalMediaDbUpgrader.upgradeDb,
-      version: 18,
+      version: 19,
     );
 
     final maxIdRows = await _db.rawQuery('SELECT MAX(id) AS maxId FROM $entryTable');
@@ -97,6 +100,11 @@ class SqfliteLocalMediaDb implements LocalMediaDb {
         batch.delete(coverTable, where: coverWhere, whereArgs: whereArgs);
         batch.delete(trashTable, where: where, whereArgs: whereArgs);
         batch.delete(videoPlaybackTable, where: where, whereArgs: whereArgs);
+      }
+      if (_dataTypes.contains(EntryDataType.basic)) {
+        // only on full removal: catalog refresh must keep AI labels/overrides
+        batch.delete(aiLabelTable, where: 'entryId = ?', whereArgs: whereArgs);
+        batch.delete(tagOverrideTable, where: 'entryId = ?', whereArgs: whereArgs);
       }
     });
     await batch.commit(noResult: true);
@@ -316,6 +324,109 @@ class SqfliteLocalMediaDb implements LocalMediaDb {
     batch.delete(dateTakenTable, where: 'id = ?', whereArgs: [id]);
     batch.delete(metadataTable, where: 'id = ?', whereArgs: [id]);
     _batchInsertMetadata(batch, metadata);
+    await batch.commit(noResult: true);
+  }
+
+  @override
+  Future<Map<int, AiLabel>> loadAiLabels() async {
+    final result = <int, AiLabel>{};
+    final cursor = await _db.queryCursor(aiLabelTable, bufferSize: _queryCursorBufferSize);
+    while (await cursor.moveNext()) {
+      final label = AiLabel.fromDbMap(cursor.current);
+      result[label.entryId] = label;
+    }
+    return result;
+  }
+
+  @override
+  Future<void> saveAiLabel(AiLabel label) async {
+    await _db.insert(
+      aiLabelTable,
+      label.toDbMap(),
+      conflictAlgorithm: ConflictAlgorithm.replace,
+    );
+  }
+
+  @override
+  Future<void> deleteAiLabels(Set<int> ids) async {
+    if (ids.isEmpty) return;
+    final batch = _db.batch();
+    for (final id in ids) {
+      batch.delete(aiLabelTable, where: 'entryId = ?', whereArgs: [id]);
+      batch.delete(tagOverrideTable, where: 'entryId = ?', whereArgs: [id]);
+    }
+    await batch.commit(noResult: true);
+  }
+
+  @override
+  Future<Map<int, TagOverrides>> loadTagOverrides() async {
+    final add = <int, Set<String>>{};
+    final remove = <int, Set<String>>{};
+    final cursor = await _db.queryCursor(tagOverrideTable, bufferSize: _queryCursorBufferSize);
+    while (await cursor.moveNext()) {
+      final row = cursor.current;
+      final id = row['entryId'] as int;
+      final tag = row['tag'] as String;
+      final op = row['op'] as int;
+      if (op == 1) {
+        add.putIfAbsent(id, () => {}).add(tag);
+      } else {
+        remove.putIfAbsent(id, () => {}).add(tag);
+      }
+    }
+    final ids = {...add.keys, ...remove.keys};
+    return {
+      for (final id in ids)
+        id: TagOverrides(add: add[id] ?? const {}, remove: remove[id] ?? const {}),
+    };
+  }
+
+  @override
+  Future<TagOverrides> loadTagOverridesById(int id) async {
+    final rows = await _db.query(tagOverrideTable, where: 'entryId = ?', whereArgs: [id]);
+    final add = <String>{};
+    final remove = <String>{};
+    for (final row in rows) {
+      final tag = row['tag'] as String;
+      final op = row['op'] as int;
+      if (op == 1) {
+        add.add(tag);
+      } else {
+        remove.add(tag);
+      }
+    }
+    return TagOverrides(add: add, remove: remove);
+  }
+
+  @override
+  Future<void> applyTagEdits(int id, {required Set<String> add, required Set<String> remove}) async {
+    final batch = _db.batch();
+    final now = DateTime.now().millisecondsSinceEpoch;
+    for (final tag in add) {
+      batch.insert(
+        tagOverrideTable,
+        {'entryId': id, 'tag': tag, 'op': 1, 'updatedAt': now},
+        conflictAlgorithm: ConflictAlgorithm.replace,
+      );
+    }
+    for (final tag in remove) {
+      final existing = await _db.query(
+        tagOverrideTable,
+        columns: ['op'],
+        where: 'entryId = ? AND tag = ?',
+        whereArgs: [id, tag],
+      );
+      final wasUserAdded = existing.isNotEmpty && existing.first['op'] == 1;
+      if (wasUserAdded) {
+        batch.delete(tagOverrideTable, where: 'entryId = ? AND tag = ?', whereArgs: [id, tag]);
+      } else {
+        batch.insert(
+          tagOverrideTable,
+          {'entryId': id, 'tag': tag, 'op': 2, 'updatedAt': now},
+          conflictAlgorithm: ConflictAlgorithm.replace,
+        );
+      }
+    }
     await batch.commit(noResult: true);
   }
 
