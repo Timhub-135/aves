@@ -5,6 +5,7 @@ import 'dart:ui' as ui;
 import 'package:aves/ai/ai_service.dart';
 import 'package:aves/model/entry/entry.dart';
 import 'package:aves/model/entry/extensions/images.dart';
+import 'package:aves/model/entry/extensions/props.dart';
 import 'package:aves/model/source/collection_source.dart';
 import 'package:aves/services/common/services.dart';
 import 'package:flutter/widgets.dart' show ImageConfiguration, ImageStreamListener;
