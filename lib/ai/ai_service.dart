@@ -3,6 +3,7 @@ import 'dart:typed_data';
 
 import 'package:aves/ai/ai_label.dart';
 import 'package:aves/ai/ai_model_manager.dart';
+import 'package:aves/ai/ai_settings.dart';
 import 'package:aves/ai/ai_taxonomy.dart';
 import 'package:flutter_edge_ai/flutter_edge_ai.dart';
 import 'package:flutter_edge_ai_litertlm/flutter_edge_ai_litertlm.dart';
@@ -29,7 +30,16 @@ class AiService {
     _engineReady = true;
   }
 
+  String? _path;
+
+  PreferredBackend _backend() => switch (AiSettings.instance.backend) {
+        'cpu' => PreferredBackend.cpu,
+        'npu' => PreferredBackend.npu,
+        _ => PreferredBackend.gpu,
+      };
+
   Future<void> loadFromPath(String path) async {
+    _path = path;
     await _ensureEngine();
     await closeModel();
     final file = File(path);
@@ -52,10 +62,20 @@ class AiService {
     _model = await _openModel();
   }
 
+  /// Rebuilds the engine after backend/context/speculative settings change.
+  Future<void> reloadRuntime() async {
+    final path = _path;
+    if (path == null) return;
+    await closeModel();
+    await _openModel();
+  }
+
   Future<InferenceModel> _openModel() {
+    final settings = AiSettings.instance;
     return FlutterEdgeAi.getActiveModel(
-      maxTokens: 4096,
-      preferredBackend: PreferredBackend.gpu,
+      maxTokens: settings.maxTokens,
+      preferredBackend: _backend(),
+      enableSpeculativeDecoding: settings.speculative,
       supportImage: true,
     );
   }
@@ -69,17 +89,19 @@ class AiService {
     if (model == null) {
       throw StateError('模型未加载');
     }
+    final settings = AiSettings.instance;
     final chat = await model.openChat(
-      systemInstruction: AiTaxonomy.systemPrompt,
+      systemInstruction: settings.systemPrompt,
       supportImage: true,
-      maxOutputTokens: 160,
-      temperature: 0,
-      topK: 1,
+      maxOutputTokens: settings.maxOutputTokens,
+      temperature: settings.temperature,
+      topK: settings.topK,
+      enableThinking: settings.thinking,
     );
     try {
       await chat.addQueryChunk(
         Message.withImage(
-          text: AiTaxonomy.userPrompt,
+          text: settings.userPrompt,
           imageBytes: imageBytes,
           isUser: true,
         ),

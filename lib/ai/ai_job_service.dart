@@ -5,6 +5,7 @@ import 'dart:ui' as ui;
 import 'package:aves/ai/ai_foreground_service.dart';
 import 'package:aves/ai/ai_job.dart';
 import 'package:aves/ai/ai_service.dart';
+import 'package:aves/ai/ai_settings.dart';
 import 'package:aves/model/entry/entry.dart';
 import 'package:aves/model/entry/extensions/images.dart';
 import 'package:aves/model/source/collection_source.dart';
@@ -244,7 +245,7 @@ class AiJobService extends ChangeNotifier {
   }
 
   Future<Uint8List?> _thumbnailBytes(AvesEntry entry) async {
-    final provider = entry.getThumbnail(extent: 768);
+    final provider = entry.getThumbnail(extent: AiSettings.instance.imageExtent.toDouble());
     final stream = provider.resolve(const ImageConfiguration());
     final completer = Completer<ui.Image>();
     late final ImageStreamListener listener;
