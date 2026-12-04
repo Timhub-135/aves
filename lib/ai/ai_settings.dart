@@ -139,7 +139,7 @@ class AiSettings extends ChangeNotifier {
         _maxOutputTokens = 64;
         _imageExtent = 384;
         _thinking = false;
-        _speculative = true;
+        _speculative = false;
         _temperature = 0;
         _topK = 1;
         break;
