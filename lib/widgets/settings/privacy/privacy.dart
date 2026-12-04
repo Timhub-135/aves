@@ -14,7 +14,7 @@ import 'package:aves/widgets/dialogs/aves_dialog.dart';
 import 'package:aves/widgets/settings/common/tile_leading.dart';
 import 'package:aves/widgets/settings/common/tiles/sub_page.dart';
 import 'package:aves/widgets/settings/common/tiles/switch_list.dart';
-import 'package:aves/widgets/debug/ai_debug_page.dart';
+import 'package:aves/widgets/ai/ai_tags_page.dart';
 import 'package:aves/widgets/settings/privacy/access_grants_page.dart';
 import 'package:aves/widgets/settings/privacy/hidden_items_page.dart';
 import 'package:aves/widgets/settings/privacy/permissions/permissions_tile.dart';
@@ -197,7 +197,7 @@ class SettingsTileAiTags extends SettingsTile {
         title: Text(title(context)),
         subtitle: const Text('Gemma 4 E2B · 本地识别'),
         onTap: () => Navigator.of(context).push(
-          MaterialPageRoute<void>(builder: (_) => const AiDebugPage()),
+          MaterialPageRoute<void>(builder: (_) => const AiTagsPage()),
         ),
       );
 }

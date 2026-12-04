@@ -20,6 +20,7 @@ import 'package:aves/widgets/common/basic/text/outlined.dart';
 import 'package:aves/widgets/common/extensions/build_context.dart';
 import 'package:aves/widgets/common/extensions/media_query.dart';
 import 'package:aves/widgets/common/identity/aves_logo.dart';
+import 'package:aves/widgets/ai/ai_tags_page.dart';
 import 'package:aves/widgets/debug/app_debug_page.dart';
 import 'package:aves/widgets/explorer/page.dart';
 import 'package:aves/widgets/filter_grids/albums_page.dart';
@@ -127,6 +128,13 @@ class _AppDrawerState extends State<AppDrawer> with WidgetsBindingObserver {
         binTile(context),
       ],
       const Divider(),
+      ListTile(
+        title: const Text('AI 标签'),
+        subtitle: const Text('Gemma 4 E2B · 本地识别'),
+        onTap: () => Navigator.of(context).push(
+          MaterialPageRoute<void>(builder: (_) => const AiTagsPage()),
+        ),
+      ),
       debugTile,
     ];
 

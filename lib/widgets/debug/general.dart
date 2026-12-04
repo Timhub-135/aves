@@ -5,7 +5,6 @@ import 'package:aves/services/common/channel.dart';
 import 'package:aves/services/common/service_policy.dart';
 import 'package:aves/theme/icons.dart';
 import 'package:aves/widgets/aves_app.dart';
-import 'package:aves/widgets/debug/ai_debug_page.dart';
 import 'package:aves/widgets/common/identity/aves_expansion_tile.dart';
 import 'package:aves/widgets/settings/common/tiles/switch_list.dart';
 import 'package:aves/widgets/settings/language/locales.dart';
@@ -39,14 +38,6 @@ class _DebugGeneralSectionState extends State<DebugGeneralSection> with Automati
       title: 'General',
       locale: KnownLocale.english,
       children: [
-        ListTile(
-          leading: const Icon(AIcons.tag),
-          title: const Text('AI 标签（实验）'),
-          subtitle: const Text('Gemma 4 E2B · 本地识别 10 张'),
-          onTap: () => Navigator.of(context).push(
-            MaterialPageRoute<void>(builder: (_) => const AiDebugPage()),
-          ),
-        ),
         const Padding(
           padding: EdgeInsets.all(8),
           child: Text('Time dilation'),
