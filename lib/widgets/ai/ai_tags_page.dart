@@ -209,6 +209,10 @@ class _AiTagsPageState extends State<AiTagsPage> {
 
 
   Future<void> _applyRuntimeSettings() async {
+    if (_job.isRunning) {
+      if (mounted) setState(() => _message = '任务运行中，运行时设置将在任务结束后生效');
+      return;
+    }
     if (!AiService.instance.isLoaded) return;
     try {
       await AiService.instance.reloadRuntime();
