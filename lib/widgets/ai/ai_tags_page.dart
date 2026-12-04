@@ -373,7 +373,7 @@ class _AiTagsPageState extends State<AiTagsPage> {
                 await _applyRuntimeSettings();
               }),
               _dropdownRow<int>('最大输出', _settings.maxOutputTokens, const {64: '64', 96: '96', 160: '160', 256: '256'}, (v) => _settings.setMaxOutputTokens(v)),
-              _dropdownRow<double>('温度', _settings.temperature, const {0.0: '0.0', 0.2: '0.2', 0.7: '0.7'}, (v) => _settings.setTemperature(v)),
+              _dropdownRow<double>('温度', _settings.temperature, {0.0: '0.0', 0.2: '0.2', 0.7: '0.7'}, (v) => _settings.setTemperature(v)),
               _dropdownRow<int>('TopK', _settings.topK, const {1: '1', 20: '20', 40: '40'}, (v) => _settings.setTopK(v)),
               SwitchListTile(
                 contentPadding: EdgeInsets.zero,
