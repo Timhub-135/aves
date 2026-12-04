@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:aves/ai/ai_job.dart';
 import 'package:aves/ai/ai_label.dart';
 import 'package:aves/model/covers.dart';
 import 'package:aves/model/db/db.dart';
@@ -38,6 +39,8 @@ class SqfliteLocalMediaDb implements LocalMediaDb {
   static const debugTable = SqfliteLocalMediaDbSchema.debugTable;
   static const aiLabelTable = SqfliteLocalMediaDbSchema.aiLabelTable;
   static const tagOverrideTable = SqfliteLocalMediaDbSchema.tagOverrideTable;
+  static const aiJobTable = SqfliteLocalMediaDbSchema.aiJobTable;
+  static const aiJobItemTable = SqfliteLocalMediaDbSchema.aiJobItemTable;
 
   static const _entryInsertSliceMaxCount = 10000; // number of entries
   static const _queryCursorBufferSize = 1000; // number of rows
@@ -52,7 +55,7 @@ class SqfliteLocalMediaDb implements LocalMediaDb {
       await path,
       onCreate: (db, version) => SqfliteLocalMediaDbSchema.createLatestVersion(db),
       onUpgrade: LocalMediaDbUpgrader.upgradeDb,
-      version: 19,
+      version: 20,
     );
 
     final maxIdRows = await _db.rawQuery('SELECT MAX(id) AS maxId FROM $entryTable');
@@ -396,6 +399,74 @@ class SqfliteLocalMediaDb implements LocalMediaDb {
       }
     }
     return TagOverrides(add: add, remove: remove);
+  }
+
+  @override
+  Future<int> createAiJob(AiJob job, List<AiJobItem> items) async {
+    return await _db.transaction((txn) async {
+      final jobId = await txn.insert(aiJobTable, job.toDbMap()..remove('id'));
+      final batch = txn.batch();
+      for (final item in items) {
+        final map = item.toDbMap();
+        map['jobId'] = jobId;
+        batch.insert(aiJobItemTable, map);
+      }
+      await batch.commit(noResult: true);
+      return jobId;
+    });
+  }
+
+  @override
+  Future<AiJob?> loadActiveAiJob() async {
+    final rows = await _db.query(
+      aiJobTable,
+      where: 'state IN (?, ?)',
+      whereArgs: [AiJob.stateRunning, AiJob.statePaused],
+      orderBy: 'id DESC',
+      limit: 1,
+    );
+    return rows.isEmpty ? null : AiJob.fromDbMap(rows.first);
+  }
+
+  @override
+  Future<AiJob?> loadAiJob(int id) async {
+    final rows = await _db.query(aiJobTable, where: 'id = ?', whereArgs: [id], limit: 1);
+    return rows.isEmpty ? null : AiJob.fromDbMap(rows.first);
+  }
+
+  @override
+  Future<void> updateAiJob(AiJob job) async {
+    final id = job.id;
+    if (id == null) return;
+    await _db.update(aiJobTable, job.toDbMap()..remove('id'), where: 'id = ?', whereArgs: [id]);
+  }
+
+  @override
+  Future<List<AiJobItem>> loadAiJobItems(int jobId, {int? state}) async {
+    final rows = await _db.query(
+      aiJobItemTable,
+      where: state == null ? 'jobId = ?' : 'jobId = ? AND state = ?',
+      whereArgs: state == null ? [jobId] : [jobId, state],
+      orderBy: 'orderIndex ASC',
+    );
+    return rows.map(AiJobItem.fromDbMap).toList();
+  }
+
+  @override
+  Future<void> updateAiJobItem(AiJobItem item) async {
+    await _db.update(
+      aiJobItemTable,
+      item.toDbMap()..remove('jobId')..remove('entryId'),
+      where: 'jobId = ? AND entryId = ?',
+      whereArgs: [item.jobId, item.entryId],
+    );
+  }
+
+  @override
+  Future<void> resetRunningAiJobs() async {
+    final now = DateTime.now().millisecondsSinceEpoch;
+    await _db.update(aiJobTable, {'state': AiJob.statePaused, 'updatedAt': now}, where: 'state = ?', whereArgs: [AiJob.stateRunning]);
+    await _db.update(aiJobItemTable, {'state': AiJobItem.statePending}, where: 'state = ?', whereArgs: [AiJobItem.stateRunning]);
   }
 
   @override

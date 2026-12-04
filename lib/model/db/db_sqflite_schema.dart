@@ -14,6 +14,8 @@ class SqfliteLocalMediaDbSchema {
   static const debugTable = 'debug';
   static const aiLabelTable = 'aiLabel';
   static const tagOverrideTable = 'tagOverride';
+  static const aiJobTable = 'aiJob';
+  static const aiJobItemTable = 'aiJobItem';
 
   static const allTables = [
     entryTable,
@@ -29,6 +31,8 @@ class SqfliteLocalMediaDbSchema {
     debugTable,
     aiLabelTable,
     tagOverrideTable,
+    aiJobTable,
+    aiJobItemTable,
   ];
 
   static Future<void> createLatestVersion(Database db) async {
@@ -169,6 +173,33 @@ class SqfliteLocalMediaDbSchema {
           ', op INTEGER NOT NULL'
           ', updatedAt INTEGER NOT NULL'
           ', PRIMARY KEY(entryId, tag)'
+          ')',
+        );
+      case aiJobTable:
+        return db.execute(
+          'CREATE TABLE $aiJobTable('
+          'id INTEGER PRIMARY KEY AUTOINCREMENT'
+          ', state INTEGER NOT NULL'
+          ', createdAt INTEGER NOT NULL'
+          ', updatedAt INTEGER NOT NULL'
+          ', total INTEGER NOT NULL'
+          ', done INTEGER NOT NULL DEFAULT 0'
+          ', failed INTEGER NOT NULL DEFAULT 0'
+          ', skipped INTEGER NOT NULL DEFAULT 0'
+          ', currentEntryId INTEGER'
+          ', error TEXT'
+          ')',
+        );
+      case aiJobItemTable:
+        return db.execute(
+          'CREATE TABLE $aiJobItemTable('
+          'jobId INTEGER NOT NULL'
+          ', entryId INTEGER NOT NULL'
+          ', orderIndex INTEGER NOT NULL'
+          ', state INTEGER NOT NULL'
+          ', attempts INTEGER NOT NULL DEFAULT 0'
+          ', lastError TEXT'
+          ', PRIMARY KEY(jobId, entryId)'
           ')',
         );
       default:

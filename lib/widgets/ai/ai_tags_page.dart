@@ -1,16 +1,22 @@
+import 'dart:async';
 import 'dart:io';
 
+import 'package:aves/ai/ai_job.dart';
+import 'package:aves/ai/ai_job_service.dart';
 import 'package:aves/ai/ai_model_manager.dart';
 import 'package:aves/ai/ai_service.dart';
 import 'package:aves/ai/ai_storage.dart';
+import 'package:aves/model/entry/extensions/props.dart';
+import 'package:aves/model/source/collection_source.dart';
 import 'package:aves/services/common/services.dart';
 import 'package:aves/theme/icons.dart';
 import 'package:aves/widgets/common/basic/scaffold.dart';
+import 'package:flutter/foundation.dart' show Listenable;
 import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as p;
+import 'package:provider/provider.dart';
 
-/// Independent AI feature entry: model management now, task management in the
-/// next slice.
+/// Independent AI feature: model management + analysis job control.
 class AiTagsPage extends StatefulWidget {
   const AiTagsPage({super.key});
 
@@ -20,19 +26,38 @@ class AiTagsPage extends StatefulWidget {
 
 class _AiTagsPageState extends State<AiTagsPage> {
   final _manager = AiModelManager.instance;
+  final _job = AiJobService.instance;
   bool _permission = false;
   bool _busy = false;
+  int _scope = 0;
   String? _message;
+  bool _bound = false;
 
   @override
-  void initState() {
-    super.initState();
-    _init();
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (!_bound) {
+      _bound = true;
+      _job.setSource(context.read<CollectionSource>());
+      _init();
+    }
   }
 
   Future<void> _init() async {
     await _manager.init();
+    final recovered = await _job.init();
     await _checkPermission();
+    if (recovered && _manager.status == AiModelStatus.ready && _manager.path != null) {
+      try {
+        if (!AiService.instance.isLoaded) {
+          await AiService.instance.loadFromPath(_manager.path!);
+        }
+        await _job.resume();
+        if (mounted) setState(() => _message = '检测到未完成任务，已从断点继续');
+      } catch (error) {
+        if (mounted) setState(() => _message = '恢复任务失败: $error');
+      }
+    }
   }
 
   Future<void> _checkPermission() async {
@@ -42,8 +67,7 @@ class _AiTagsPageState extends State<AiTagsPage> {
 
   Future<void> _requestPermission() async {
     await AiStorage.requestExternalStorageManager();
-    _message = '已打开系统设置，授权后回来点“重新检查”';
-    if (mounted) setState(() {});
+    if (mounted) setState(() => _message = '已打开系统设置，授权后回来点“重新检查”');
   }
 
   Future<String?> _pickDirectory() async {
@@ -139,6 +163,47 @@ class _AiTagsPageState extends State<AiTagsPage> {
     }
   }
 
+  Future<void> _start() async {
+    if (_job.isRunning) return;
+    if (!AiService.instance.isLoaded) {
+      setState(() => _message = '请先加载模型');
+      return;
+    }
+    final source = context.read<CollectionSource>();
+    final entries = _scope == 0 ? source.allEntries : source.visibleEntries;
+    final ids = entries.where((entry) => !entry.isVideo).map((entry) => entry.id).toList();
+    if (ids.isEmpty) {
+      setState(() => _message = '没有可处理的照片');
+      return;
+    }
+    try {
+      setState(() => _message = '已创建任务: ${ids.length} 张');
+      await _job.start(entryIds: ids, force: true);
+    } catch (error) {
+      setState(() => _message = '启动失败: $error');
+    }
+  }
+
+  String _jobStateText() {
+    final job = _job.job;
+    if (job == null) return '无任务';
+    if (_job.isPausing) return '正在暂停（等待当前照片完成）…';
+    if (_job.isCanceling) return '正在取消（等待当前照片完成）…';
+    if (_job.isRunning) return '分析中';
+    switch (job.state) {
+      case AiJob.statePaused:
+        return '已暂停';
+      case AiJob.stateCompleted:
+        return '已完成';
+      case AiJob.stateCanceled:
+        return '已取消';
+      case AiJob.stateFailed:
+        return '失败';
+      default:
+        return '就绪';
+    }
+  }
+
   String _statusText() {
     switch (_manager.status) {
       case AiModelStatus.missing:
@@ -154,13 +219,20 @@ class _AiTagsPageState extends State<AiTagsPage> {
     }
   }
 
+  String _formatEta(int seconds) {
+    if (seconds <= 0) return '-';
+    final m = seconds ~/ 60;
+    final s = seconds % 60;
+    return m > 0 ? '${m}m${s}s' : '${s}s';
+  }
+
   @override
   Widget build(BuildContext context) {
     return AvesScaffold(
       appBar: AppBar(title: const Text('AI 标签')),
       body: SafeArea(
         child: AnimatedBuilder(
-          animation: _manager,
+          animation: Listenable.merge([_manager, _job]),
           builder: (context, _) => ListView(
             padding: const EdgeInsets.all(16),
             children: [
@@ -191,7 +263,7 @@ class _AiTagsPageState extends State<AiTagsPage> {
               const SizedBox(height: 8),
               Text('状态: ${_statusText()}'),
               Text('路径: ${_manager.path ?? '未设置'}'),
-              Text('大小期望: ${AiModelManager.expectedSize} 字节'),
+              Text('期望大小: ${AiModelManager.expectedSize} 字节'),
               if (_manager.isDownloading || _manager.isPaused) ...[
                 const SizedBox(height: 8),
                 LinearProgressIndicator(value: _manager.progress),
@@ -226,13 +298,65 @@ class _AiTagsPageState extends State<AiTagsPage> {
               const Divider(height: 32),
               Text('分析任务', style: Theme.of(context).textTheme.titleMedium),
               const SizedBox(height: 8),
-              const Text('下一步：进度、当前文件、错误列表、暂停/继续/取消/重试（任务引擎）。'),
+              Row(
+                children: [
+                  const Text('范围: '),
+                  DropdownButton<int>(
+                    value: _scope,
+                    items: const [
+                      DropdownMenuItem(value: 0, child: Text('全部照片')),
+                      DropdownMenuItem(value: 1, child: Text('当前视图')),
+                    ],
+                    onChanged: (value) {
+                      if (value != null) setState(() => _scope = value);
+                    },
+                  ),
+                ],
+              ),
+              Text('状态: ${_jobStateText()}'),
+              if (_job.job != null) ...[
+                const SizedBox(height: 8),
+                LinearProgressIndicator(value: _job.progress),
+                Text('${_job.done} 完成 / ${_job.failed} 失败 / ${_job.total} 总数'),
+                if (_job.isRunning) ...[
+                  Text('当前: ${_job.currentTitle ?? '-'}'),
+                  Text('速度: ${_job.speed.toStringAsFixed(2)} 张/秒  剩余: ${_formatEta(_job.etaSeconds)}'),
+                ],
+              ],
               const SizedBox(height: 8),
+              Wrap(
+                spacing: 8,
+                runSpacing: 4,
+                children: [
+                  OutlinedButton(onPressed: _job.isRunning ? null : _start, child: const Text('开始分析')),
+                  OutlinedButton(onPressed: _job.isRunning ? _job.pause : null, child: const Text('暂停')),
+                  OutlinedButton(
+                    onPressed: (!_job.isRunning && (_job.job?.state == AiJob.statePaused)) ? _job.resume : null,
+                    child: const Text('继续'),
+                  ),
+                  OutlinedButton(onPressed: _job.isRunning ? _job.cancel : null, child: const Text('取消')),
+                  OutlinedButton(
+                    onPressed: !_job.isRunning ? _job.retryFailed : null,
+                    child: const Text('重试失败'),
+                  ),
+                ],
+              ),
+              if (_job.failedItems.isNotEmpty) ...[
+                const SizedBox(height: 12),
+                Text('错误列表', style: Theme.of(context).textTheme.titleSmall),
+                for (final item in _job.failedItems.take(20))
+                  ListTile(
+                    dense: true,
+                    title: Text('#' + item.entryId.toString()),
+                    subtitle: Text(item.lastError ?? '未知错误'),
+                  ),
+              ],
+              const Divider(height: 32),
               Row(
                 children: [
                   const Icon(AIcons.tag, size: 16),
                   const SizedBox(width: 4),
-                  Expanded(child: Text('默认目录建议: ${p.join('/storage/emulated/0', 'Download', 'DSH-Go', 'models')}')),
+                  Expanded(child: Text('默认目录: ${p.join('/storage/emulated/0', 'Download', 'DSH-Go', 'models')}')),
                 ],
               ),
             ],

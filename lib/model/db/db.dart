@@ -1,3 +1,4 @@
+import 'package:aves/ai/ai_job.dart';
 import 'package:aves/ai/ai_label.dart';
 import 'package:aves/model/covers.dart';
 import 'package:aves/model/dynamic_albums.dart';
@@ -76,6 +77,22 @@ abstract class LocalMediaDb {
   Future<TagOverrides> loadTagOverridesById(int id);
 
   Future<void> applyTagEdits(int id, {required Set<String> add, required Set<String> remove});
+
+  // AI jobs
+
+  Future<int> createAiJob(AiJob job, List<AiJobItem> items);
+
+  Future<AiJob?> loadActiveAiJob();
+
+  Future<AiJob?> loadAiJob(int id);
+
+  Future<void> updateAiJob(AiJob job);
+
+  Future<List<AiJobItem>> loadAiJobItems(int jobId, {int? state});
+
+  Future<void> updateAiJobItem(AiJobItem item);
+
+  Future<void> resetRunningAiJobs();
 
   // address
 

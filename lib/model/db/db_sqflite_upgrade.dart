@@ -62,10 +62,18 @@ class LocalMediaDbUpgrader {
           await _upgradeFrom17(db);
         case 18:
           await _upgradeFrom18(db);
+        case 19:
+          await _upgradeFrom19(db);
       }
       oldVersion++;
     }
     await _sanitize(db);
+  }
+
+  static Future<void> _upgradeFrom19(Database db) async {
+    debugPrint('upgrading DB from v19');
+    await SqfliteLocalMediaDbSchema.createTable(db, 'aiJob');
+    await SqfliteLocalMediaDbSchema.createTable(db, 'aiJobItem');
   }
 
   static Future<void> _upgradeFrom18(Database db) async {

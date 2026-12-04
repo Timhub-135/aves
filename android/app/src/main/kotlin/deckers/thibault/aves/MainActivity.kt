@@ -159,6 +159,7 @@ open class MainActivity : FlutterFragmentActivity() {
         analysisHandler = AnalysisHandler(this, ::onAnalysisCompleted)
         mediaSessionHandler = MediaSessionHandler(this, mediaCommandStreamHandler)
         MethodChannel(messenger, AiStorageHandler.CHANNEL).setMethodCallHandler(AiStorageHandler(this))
+        MethodChannel(messenger, AiServiceHandler.CHANNEL).setMethodCallHandler(AiServiceHandler(this))
         MethodChannel(messenger, AccessibilityHandler.CHANNEL).setMethodCallHandler(AccessibilityHandler(this))
         MethodChannel(messenger, AnalysisHandler.CHANNEL).setMethodCallHandler(analysisHandler)
         MethodChannel(messenger, AppAdapterHandler.CHANNEL).setMethodCallHandler(AppAdapterHandler(this))
